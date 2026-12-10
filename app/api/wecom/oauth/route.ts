@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { signUserIdCookie, WECOM_COOKIE } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { useridFromCode } from "@/lib/wecom-api";
 
@@ -12,11 +13,12 @@ export async function GET(req: NextRequest) {
   }
   try {
     const userid = await useridFromCode(code);
+    const signed = await signUserIdCookie(userid);
     const res = NextResponse.redirect(base + "/");
-    res.cookies.set("wecom_userid", userid, {
+    res.cookies.set(WECOM_COOKIE, signed, {
       httpOnly: true,
       sameSite: "lax",
-      secure: true,
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 60 * 60 * 24 * 30,
     });

@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { SESSION_COOKIE, newSessionId } from "@/lib/auth";
+import {
+  newSessionId,
+  SESSION_COOKIE,
+  SESSION_HEADER,
+  signUserIdCookie,
+  verifyUserIdCookie,
+} from "@/lib/session";
 
-export function middleware(req: NextRequest) {
-  // 1) 企微验证文件（保留原有逻辑）
+export async function middleware(req: NextRequest) {
+  // 1) 企微可信域名校验文件
   const filename = (process.env.WECOM_VERIFY_FILENAME || "").trim();
   const content = (process.env.WECOM_VERIFY_CONTENT || "").trim();
   if (filename && content) {
@@ -19,19 +25,32 @@ export function middleware(req: NextRequest) {
     }
   }
 
-  const resp = NextResponse.next();
-
-  // 2) 匿名会话隔离：无 mdu_userid cookie 则派发一个
-  //    放在根路径、持久一年，保证同一浏览器稳定归属同一 id。
-  const existing = req.cookies.get(SESSION_COOKIE)?.value || "";
-  if (!existing) {
-    const id = newSessionId();
-    resp.headers.set(
-      "Set-Cookie",
-      `${SESSION_COOKIE}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000`
-    );
+  // 2) 内部定时与企微回调路由不需要分配浏览器匿名 cookie
+  const pathname = req.nextUrl.pathname;
+  if (pathname === "/api/tick" || pathname.startsWith("/api/wecom/")) {
+    return NextResponse.next();
   }
 
+  // 3) 校验并派发签名后的 mdu_userid：
+  //    通过请求头透传给本次后端 Route Handler，彻底杜绝无 Cookie 首请求串入默认账号。
+  const rawCookie = req.cookies.get(SESSION_COOKIE)?.value;
+  const verified = await verifyUserIdCookie(rawCookie);
+  if (verified) {
+    return NextResponse.next();
+  }
+
+  const freshToken = await signUserIdCookie(newSessionId());
+  const reqHeaders = new Headers(req.headers);
+  reqHeaders.set(SESSION_HEADER, freshToken);
+
+  const resp = NextResponse.next({ request: { headers: reqHeaders } });
+  resp.cookies.set(SESSION_COOKIE, freshToken, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
   return resp;
 }
 

@@ -1,33 +1,40 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { env } from "./env";
+import {
+  isAnonymous,
+  newSessionId,
+  SESSION_COOKIE,
+  SESSION_HEADER,
+  signUserIdCookie,
+  verifyUserIdCookie,
+  WECOM_COOKIE,
+} from "./session";
 
-/** cookie 名：浏览器匿名会话（多用户简单隔离） */
-export const SESSION_COOKIE = "mdu_userid";
+export { isAnonymous, newSessionId, SESSION_COOKIE, signUserIdCookie, WECOM_COOKIE };
 
-/** 企微登录态 cookie（保留兼容） */
-const WECOM_COOKIE = "wecom_userid";
+/**
+ * 解析当前请求的已验签用户身份：
+ * 1. 已签名的企业微信 OAuth Cookie（优先级最高，不再被匿名 cookie 覆盖）
+ * 2. 已签名的浏览器匿名会话 Cookie，或由 middleware 为无 cookie 首请求即时派发的签名会话头
+ * 3. 仅非 Vercel 本地开发模式且显式配置 WECOM_DEFAULT_USERID 时才允许默认账号兜底
+ */
+export async function currentUserId(): Promise<string> {
+  const cookieStore = cookies();
+  const fromWecom = await verifyUserIdCookie(cookieStore.get(WECOM_COOKIE)?.value);
+  if (fromWecom) return fromWecom;
 
-/** 分配一个新的匿名会话 id（形如 me_xxxxxxxx） */
-export function newSessionId(): string {
-  return "me_" + crypto.randomUUID().replace(/-/g, "").slice(0, 18);
-}
+  const fromSession = await verifyUserIdCookie(cookieStore.get(SESSION_COOKIE)?.value);
+  if (fromSession) return fromSession;
 
-/** 是否是一个匿名会话 id */
-export function isAnonymous(id: string): boolean {
-  return id.startsWith("me_");
-}
+  const fromHeader = await verifyUserIdCookie(headers().get(SESSION_HEADER) || undefined);
+  if (fromHeader) return fromHeader;
 
-export function currentUserId(): string {
-  const fromCookie = cookies().get(SESSION_COOKIE)?.value || "";
-  const fromWecom = cookies().get(WECOM_COOKIE)?.value || "";
-  // 优先匿名会话；否则企微；最后回退
-  const id = fromCookie || fromWecom || env("WECOM_DEFAULT_USERID") || "dev";
-  return id;
-}
+  if (!process.env.VERCEL) {
+    const devFallback = env("WECOM_DEFAULT_USERID");
+    if (devFallback) return devFallback;
+  }
 
-export function visibleLabel(userid: string): string {
-  if (isAnonymous(userid)) return "访客";
-  return userid;
+  return newSessionId();
 }
 
 export function oauthUrl(base: string): string {

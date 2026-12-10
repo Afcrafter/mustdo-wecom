@@ -5,7 +5,9 @@
  * 1. 硅基流动 SiliconFlow（DeepSeek V4 Flash，OpenAI 兼容接口）—— 配了 SILICONFLOW_API_KEY 时启用
  * 2. 本地规则兜底 —— 没配 key 也能用，识别中文日期/时间/重复间隔
  */
+import crypto from "crypto";
 import { env } from "./env";
+import { getRedis } from "./store";
 
 // ────────────────────────────────────────────────
 // 业务面向中国大陆用户：所有「几点几分」一律按北京时间（UTC+8）解释。
@@ -28,16 +30,56 @@ export type ParsedTask = {
 
 const SILICONFLOW_URL = "https://api.siliconflow.cn/v1/chat/completions";
 const DEFAULT_MODEL = "deepseek-ai/DeepSeek-V4-Flash";
+const CACHE_TTL_SEC = 300;
+const memParseCache = new Map<string, { tasks: ParsedTask[]; expireAt: number }>();
 
 export function siliconflowConfigured(): boolean {
   return Boolean(env("SILICONFLOW_API_KEY"));
 }
 
+function parseCacheKey(text: string, now: Date): string {
+  // 按 5 分钟时间桶分片，确保"1小时后"等相对时间与相同文案复用准确
+  const bucket5m = Math.floor(now.getTime() / (CACHE_TTL_SEC * 1000));
+  const digest = crypto
+    .createHash("sha256")
+    .update(`${bucket5m}|${text.trim()}`)
+    .digest("hex")
+    .slice(0, 24);
+  return `mustdo:pc:${digest}`;
+}
+
 export async function parseTasks(text: string, now = new Date()): Promise<{ tasks: ParsedTask[]; llm: boolean }> {
   if (env("SILICONFLOW_API_KEY")) {
+    const cacheKey = parseCacheKey(text, now);
+    const memHit = memParseCache.get(cacheKey);
+    if (memHit && Date.now() < memHit.expireAt) {
+      return { tasks: memHit.tasks, llm: true };
+    }
+
+    const r = getRedis();
+    if (r) {
+      const redisHit = await r.get<ParsedTask[]>(cacheKey).catch(() => null);
+      if (Array.isArray(redisHit) && redisHit.length > 0) {
+        memParseCache.set(cacheKey, { tasks: redisHit, expireAt: Date.now() + CACHE_TTL_SEC * 1000 });
+        return { tasks: redisHit, llm: true };
+      }
+    }
+
     try {
       const tasks = await parseWithLLM(text, now);
-      if (tasks.length) return { tasks, llm: true };
+      if (tasks.length) {
+        memParseCache.set(cacheKey, { tasks, expireAt: Date.now() + CACHE_TTL_SEC * 1000 });
+        if (memParseCache.size > 500) {
+          const t = Date.now();
+          for (const [k, v] of memParseCache) {
+            if (t >= v.expireAt) memParseCache.delete(k);
+          }
+        }
+        if (r) {
+          await r.set(cacheKey, tasks, { ex: CACHE_TTL_SEC }).catch(() => {});
+        }
+        return { tasks, llm: true };
+      }
     } catch (e) {
       console.warn("[parse] 硅基流动调用失败，回退本地规则:", e);
     }
@@ -77,10 +119,10 @@ async function callLlm(text: string, system: string): Promise<string> {
         { role: "user", content: text },
       ],
       temperature: 0,
-      max_tokens: 1500,
+      max_tokens: 900,
       response_format: { type: "json_object" },
     }),
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(14_000),
   });
 
   if (!res.ok) {
@@ -117,7 +159,9 @@ async function parseWithLLM(text: string, now: Date): Promise<ParsedTask[]> {
       throw new Error("模型没拆出有效事项");
     } catch (e) {
       lastErr = e;
-      if (attempt === 1) console.warn(`[parse] 硅基流动第 ${attempt} 次失败，重试一次:`, String(e).slice(0, 300));
+      const msg = String(e);
+      if (/HTTP 4(?:00|01|03|29)/.test(msg)) break;
+      if (attempt === 1) console.warn(`[parse] 硅基流动第 ${attempt} 次失败，重试一次:`, msg.slice(0, 300));
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));

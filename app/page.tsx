@@ -9,7 +9,6 @@ type Me = {
   llm: boolean;
   needOAuth?: boolean;
   oauth?: string;
-  setup: { filled: Record<string, boolean>; kvReady: boolean };
 };
 
 type Msg = { kind: "ok" | "err"; text: string } | null;
@@ -137,11 +136,6 @@ export default function Page() {
     window.history.replaceState(null, "", u.toString());
   }, [filter, sortMode]);
 
-  async function reload() {
-    const b = await fetch("/api/items").then((r) => r.json());
-    setItems(b.items || []);
-  }
-
   async function doSend(raw?: string) {
     const t = (raw ?? text).trim();
     if (!t || busy) return;
@@ -182,18 +176,36 @@ export default function Page() {
   }
 
   async function toggle(it: Reminder) {
-    await fetch(`/api/items/${it.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: !it.enabled }),
-    });
-    await reload();
+    const prev = items;
+    setItems((cur) => cur.map((x) => (x.id === it.id ? { ...x, enabled: !x.enabled } : x)));
+    try {
+      const r = await fetch(`/api/items/${it.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !it.enabled }),
+      });
+      if (!r.ok) throw new Error();
+      const j = (await r.json()) as { item?: Reminder };
+      if (j.item) {
+        setItems((cur) => sortItems(cur.map((x) => (x.id === it.id ? j.item! : x)), sortMode));
+      }
+    } catch {
+      setItems(prev);
+      setMsg({ kind: "err", text: "状态更新失败，请重试" });
+    }
   }
 
   async function drop(it: Reminder) {
     if (!window.confirm(`删掉「${it.title}」？`)) return;
-    await fetch(`/api/items/${it.id}`, { method: "DELETE" });
-    await reload();
+    const prev = items;
+    setItems((cur) => cur.filter((x) => x.id !== it.id));
+    try {
+      const r = await fetch(`/api/items/${it.id}`, { method: "DELETE" });
+      if (!r.ok) throw new Error();
+    } catch {
+      setItems(prev);
+      setMsg({ kind: "err", text: "删除失败，请重试" });
+    }
   }
 
   const next = items.find((x) => x.enabled);
@@ -211,7 +223,6 @@ export default function Page() {
     items.filter((it) => filter === "全部" || (it.tag || "其他") === filter),
     sortMode
   );
-  const missingKeys = me ? Object.entries(me.setup.filled).filter(([, v]) => !v).map(([k]) => k) : [];
 
   return (
     <main className="shell">
@@ -404,29 +415,6 @@ export default function Page() {
           </div>
         </section>
       )}
-
-      {/* ── 页脚 ── */}
-      <footer>
-        {me && (
-          <span className="engine">
-            {me.llm ? "识别引擎 · 硅基流动 DeepSeek V4 Flash" : "识别引擎 · 本地规则（.env.local 填 SILICONFLOW_API_KEY 即启用 AI）"}
-          </span>
-        )}
-        {!me?.wecomReady && <span className="muted"> · 未接企业微信，先本地体验</span>}
-        {me && me.setup.filled && (
-          <details className="setup">
-            <summary>环境变量检查（部署用）</summary>
-            <ul>
-              {Object.entries(me.setup.filled).map(([k, v]) => (
-                <li key={k} className={v ? "ok" : "no"}>
-                  {v ? "已填" : "空着"} · {k}
-                </li>
-              ))}
-            </ul>
-            {missingKeys.length > 0 && <p className="muted">本地演示无需理会；要接企业微信提醒才需要补齐。</p>}
-          </details>
-        )}
-      </footer>
     </main>
   );
 }

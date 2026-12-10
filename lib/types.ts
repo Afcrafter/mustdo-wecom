@@ -17,6 +17,30 @@ export type Reminder = {
   createdAt?: string;
 };
 
+export const MAX_ITEMS_PER_USER = 200;
+export const MAX_INTERVAL_MINUTES = 525_600; // 365 天
+
+export const VALID_TAGS = new Set(["工作", "学习", "财务", "健康", "生活", "其他"]);
+
+export function sanitizeTag(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const t = raw.trim();
+  if (!t || t === "其他") return undefined;
+  return VALID_TAGS.has(t) ? t : undefined;
+}
+
+export function sanitizeInterval(raw: unknown): number {
+  const n = Math.floor(Number(raw) || 0);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(n, MAX_INTERVAL_MINUTES);
+}
+
+export function sanitizeIso(raw: unknown): string | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const d = new Date(raw.trim());
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export const INTERVALS: { label: string; minutes: number }[] = [
   { label: "只提醒一次", minutes: 0 },
   { label: "每 15 分钟", minutes: 15 },

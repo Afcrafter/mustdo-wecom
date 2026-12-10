@@ -1,19 +1,19 @@
 import { NextResponse } from "next/server";
-import { currentUserId, oauthUrl } from "@/lib/auth";
-import { env, setupStatus, wecomReady } from "@/lib/env";
+import { currentUserId, isAnonymous, oauthUrl } from "@/lib/auth";
+import { env, wecomReady } from "@/lib/env";
 import { siliconflowConfigured } from "@/lib/parse";
 
 export const runtime = "nodejs";
 
 export async function GET() {
-  const userid = currentUserId();
+  const userid = await currentUserId();
   const base = env("APP_BASE_URL");
+  const wecom = wecomReady();
   return NextResponse.json({
     userid,
-    wecomReady: wecomReady(),
+    wecomReady: wecom,
     llm: siliconflowConfigured(),
-    needOAuth: wecomReady() && userid === "dev" && Boolean(base),
-    oauth: wecomReady() && base ? oauthUrl(base) : "",
-    setup: setupStatus(),
+    needOAuth: wecom && isAnonymous(userid) && Boolean(base),
+    oauth: wecom && base ? oauthUrl(base) : "",
   });
 }
