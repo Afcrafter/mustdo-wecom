@@ -9,6 +9,7 @@ type Me = {
   llm: boolean;
   needOAuth?: boolean;
   oauth?: string;
+  qrOauth?: string;
 };
 
 type Msg = { kind: "ok" | "err"; text: string } | null;
@@ -86,9 +87,11 @@ export default function Page() {
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<string>("全部"); // 全部 | 分类名（工作/学习/…）
   const [sortMode, setSortMode] = useState<SortMode>("time");
+  const [inWxwork, setInWxwork] = useState(false);
   const taRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
+    setInWxwork(/wxwork/i.test(navigator.userAgent));
     const sp = new URLSearchParams(window.location.search);
     if (sp.get("oauth") === "fail" && sp.get("why")) {
       setAuthErr(`授权失败：${sp.get("why")}`);
@@ -281,16 +284,18 @@ export default function Page() {
           }}
         >
           还没绑定企微身份，提醒无法推给你。
-          {me.oauth ? (
+          {(inWxwork ? me.oauth : me.qrOauth || me.oauth) ? (
             <a
-              href={me.oauth}
+              href={inWxwork ? me.oauth : me.qrOauth || me.oauth}
               style={{ color: "#ffb347", fontWeight: 600, marginLeft: 6, textDecoration: "underline" }}
             >
-              去授权 →
+              {inWxwork ? "去授权 →" : "企微扫码登录（同步跨端提醒）→"}
             </a>
           ) : null}
-          <div style={{ opacity: 0.7, fontSize: 12, marginTop: 4 }}>
-            提示：请在「企业微信」客户端内打开本页并点授权（普通浏览器无法完成企微 OAuth）
+          <div style={{ opacity: 0.75, fontSize: 12, marginTop: 4 }}>
+            {inWxwork
+              ? "提示：在「企业微信」内打开可自动完成授权"
+              : "支持用手机企业微信扫码登录，电脑与手机实时同步同一份提醒名单"}
           </div>
         </div>
       )}

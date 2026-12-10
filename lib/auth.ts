@@ -49,3 +49,18 @@ export function oauthUrl(base: string): string {
     `&state=mustdo&agentid=${encodeURIComponent(agent)}#wechat_redirect`
   );
 }
+
+/** 构造企业微信 Web 独立窗口扫码登录链接（支持电脑/手机普通浏览器扫码跨端同步同一 userid） */
+export function qrOauthUrl(base: string): string {
+  const corp = env("WECOM_CORP_ID");
+  const agent = env("WECOM_AGENT_ID");
+  const redirect = `${base}/api/wecom/oauth`;
+  return (
+    "https://login.work.weixin.qq.com/wwlogin/sso/login" +
+    `?login_type=CorpApp` +
+    `&appid=${encodeURIComponent(corp)}` +
+    `&agentid=${encodeURIComponent(agent)}` +
+    `&redirect_uri=${encodeURIComponent(redirect)}` +
+    `&state=mustdo&lang=zh`
+  );
+}

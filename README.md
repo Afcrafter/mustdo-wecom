@@ -59,8 +59,9 @@ Hobby 套餐的 Vercel Cron 只能每天一次，仓库里已写成 `0 8 * * *`�
 
 - **AgentId / Secret / CorpId** → `WECOM_AGENT_ID` `WECOM_SECRET` `WECOM_CORP_ID`
 - **应用主页** → `APP_BASE_URL` 相同地址
-- 可见范围包含你自己
-- 打开应用后走一次 OAuth，名单才会记到你的 userid 上
+- **企业微信授权登录 → Web网页 → 授权回调域** → 填纯域名（如 `afcrafter.ccwu.cc`，开启后支持电脑/手机普通浏览器扫码同步同一企微账号）
+- 可见范围包含你自己及需要接收推送的成员
+- 企微客户端内打开会自动静默 OAuth；普通浏览器打开可点「企微扫码登录」同步跨端名单
 
 本地调试：复制 `.env.example` 为 `.env.local`，可只填 `WECOM_DEFAULT_USERID=你的账号`，然后：
 

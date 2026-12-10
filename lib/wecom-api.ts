@@ -52,9 +52,20 @@ export async function useridFromCode(code: string): Promise<string> {
   const token = await accessToken();
   const url = `${wecomBase()}/cgi-bin/user/getuserinfo?access_token=${token}&code=${encodeURIComponent(code)}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-  const data = (await res.json()) as { userid?: string; UserId?: string; errmsg?: string };
+  const data = (await res.json()) as {
+    userid?: string;
+    UserId?: string;
+    openid?: string;
+    OpenId?: string;
+    errmsg?: string;
+  };
   const id = data.userid || data.UserId;
-  if (!id) throw new Error(data.errmsg || "oauth failed");
+  if (!id) {
+    if (data.openid || data.OpenId) {
+      throw new Error("当前账号未加入该企业微信通讯录，无法同步企微推送");
+    }
+    throw new Error(data.errmsg || "oauth failed");
+  }
   return id;
 }
 
