@@ -35,7 +35,6 @@ const SORT_OPTIONS: { key: SortMode; label: string; title: string }[] = [
 ];
 
 const EXAMPLES = [
-  "明天上午 9 点交创新学分证明（学院办公室 301）",
   "下午 3 点开会，每 30 分钟催我一次",
   "每周一早上发周报",
   "每 2 小时提醒我站起来喝水",
@@ -88,7 +87,17 @@ export default function Page() {
   const [filter, setFilter] = useState<string>("全部"); // 全部 | 分类名（工作/学习/…）
   const [sortMode, setSortMode] = useState<SortMode>("time");
   const [inWxwork, setInWxwork] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const taRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!showGuide) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowGuide(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showGuide]);
 
   useEffect(() => {
     setInWxwork(/wxwork/i.test(navigator.userAgent));
@@ -228,7 +237,66 @@ export default function Page() {
   );
 
   return (
-    <main className="shell">
+    <>
+      <button
+        type="button"
+        className="guideBtn"
+        title="使用说明"
+        aria-label="打开使用说明"
+        aria-expanded={showGuide}
+        onClick={() => setShowGuide(true)}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="8" y1="13" x2="16" y2="13" />
+          <line x1="8" y1="17" x2="13" y2="17" />
+        </svg>
+      </button>
+
+      {showGuide && (
+        <div className="guideBackdrop" role="dialog" aria-modal="true" aria-labelledby="guide-title" onClick={() => setShowGuide(false)}>
+          <div className="guideModal" onClick={(e) => e.stopPropagation()}>
+            <div className="guideHead">
+              <div>
+                <h2 id="guide-title">必办 · 操作使用说明</h2>
+                <p>一句话创建日程，企微跨端同步与到点提醒</p>
+              </div>
+              <button type="button" className="iconBtn" aria-label="关闭说明" onClick={() => setShowGuide(false)}>
+                ✕
+              </button>
+            </div>
+            <ol className="guideSteps">
+              <li>
+                <strong>1. 绑定企业微信身份（首次使用）</strong>
+                <p>
+                  在企业微信客户端内打开会自动完成授权；若在电脑或手机普通浏览器打开，点击顶部提示中的「企微扫码登录」并用企业微信扫码，即可跨端同步同一份提醒名单并接收消息推送。
+                </p>
+              </li>
+              <li>
+                <strong>2. 一句话写入待办与周期规则</strong>
+                <p>
+                  在输入框直接描述事项、时间和重复频率，按 <code>Enter</code> 发送（<code>Shift + Enter</code> 换行），AI 会自动识别分类并拆分成提醒板块；空列表时也可直接点击下方示例快速创建。
+                </p>
+              </li>
+              <li>
+                <strong>3. 筛选、排序与暂停/删除</strong>
+                <p>
+                  有 2 条以上提醒时，可用顶部分类标签（工作 / 学习 / 财务 / 健康 / 生活）筛选，或按「提醒时间 / 最近添加 / 最早添加」排序；每张卡片右侧可随时暂停（⏸）、恢复（▶）或删除（✕）。
+                </p>
+              </li>
+              <li>
+                <strong>4. 到点企微自动提醒</strong>
+                <p>
+                  到达提醒时间后，企业微信应用会自动向你的账号推送任务卡片消息，点击推送即可直达列表管理后续提醒。
+                </p>
+              </li>
+            </ol>
+          </div>
+        </div>
+      )}
+
+      <main className="shell">
       {/* ── 顶栏 ── */}
       <header className="topbar">
         <div className="brand">
@@ -420,6 +488,7 @@ export default function Page() {
           </div>
         </section>
       )}
-    </main>
+      </main>
+    </>
   );
 }
