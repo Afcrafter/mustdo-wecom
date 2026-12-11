@@ -268,9 +268,9 @@ export default function Page() {
             </div>
             <ol className="guideSteps">
               <li>
-                <strong>1. 绑定企业微信身份（首次使用）</strong>
+                <strong>1. 打开此链接即可自动授权绑定</strong>
                 <p>
-                  在企业微信客户端内打开会自动完成授权；若在电脑或手机普通浏览器打开，点击顶部提示中的「企微扫码登录」并用企业微信扫码，即可跨端同步同一份提醒名单并接收消息推送。
+                  在企业微信内打开此链接即可自动授权绑定个人身份，无需额外操作；若在电脑或手机普通浏览器打开，点击顶部「企微扫码登录」并用企业微信扫码，同样可跨端同步提醒名单并接收推送。
                 </p>
               </li>
               <li>
@@ -320,7 +320,7 @@ export default function Page() {
         <div
           style={{
             maxWidth: 640,
-            margin: "10px auto 0",
+            margin: "10px auto 22px",
             padding: "10px 14px",
             borderRadius: 12,
             border: "1px solid rgba(255,99,99,.5)",
@@ -340,7 +340,7 @@ export default function Page() {
         <div
           style={{
             maxWidth: 640,
-            margin: "10px auto 0",
+            margin: "10px auto 22px",
             padding: "10px 14px",
             borderRadius: 12,
             border: "1px solid rgba(255,179,71,.45)",
